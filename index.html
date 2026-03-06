@@ -1,0 +1,1546 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Control con la mirada (MediaPipe)</title>
+  <style>
+    body {
+      margin: 0;
+      background: #111;
+      color: #eee;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      overflow: hidden;
+    }
+
+    #container {
+      display: flex;
+      height: 100vh;
+    }
+
+    #left-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      border-right: 1px solid #333;
+    }
+
+    #right-panel {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+
+    video, canvas {
+      max-width: 90%;
+      border-radius: 8px;
+      border: 1px solid #444;
+      background: #000;
+    }
+
+    #status {
+      font-size: 14px;
+      color: #ccc;
+    }
+
+    #direction {
+      font-size: 20px;
+      font-weight: bold;
+      color: #0f0;
+    }
+
+    #cursor-virtual {
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #ff5252;
+      box-shadow: 0 0 10px rgba(255, 82, 82, 0.8);
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+    }    #help {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      font-size: 13px;
+      color: #aaa;
+    }
+
+    #recalibrate-btn {
+      position: absolute;
+      bottom: 10px;
+      right: 10px;
+      padding: 10px 20px;
+      background: #4caf50;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: bold;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+      transition: background 0.3s;
+    }    #recalibrate-btn:hover {
+      background: #45a049;
+    }
+
+    #zoom-controls {
+      position: absolute;
+      bottom: 50px;
+      right: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: rgba(0, 0, 0, 0.7);
+      padding: 10px;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
+
+    #zoom-controls button {
+      padding: 8px 15px;
+      background: #2196F3;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: bold;
+      transition: background 0.3s;
+      white-space: nowrap;
+    }
+
+    #zoom-controls button:hover {
+      background: #1976D2;
+    }
+
+    #zoom-controls button:active {
+      transform: scale(0.95);
+    }
+
+    #zoom-level {
+      color: #fff;
+      font-size: 12px;
+      text-align: center;
+      padding: 5px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+    }
+
+    #quality-indicator {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      padding: 12px 20px;
+      background: rgba(0, 0, 0, 0.8);
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: bold;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 200px;
+    }
+
+    .quality-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .quality-label {
+      color: #ccc;
+      font-size: 12px;
+    }
+
+    .quality-value {
+      font-size: 14px;
+      font-weight: bold;
+    }
+
+    .quality-bar {
+      flex: 1;
+      height: 6px;
+      background: #333;
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .quality-bar-fill {
+      height: 100%;
+      transition: width 0.3s, background-color 0.3s;
+      border-radius: 3px;
+    }
+
+    .quality-good { color: #4caf50; }
+    .quality-warning { color: #ff9800; }
+    .quality-bad { color: #f44336; }
+
+    #quality-alert {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(244, 67, 54, 0.95);
+      color: white;
+      padding: 20px 40px;
+      border-radius: 10px;
+      font-size: 18px;
+      font-weight: bold;
+      text-align: center;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+      display: none;
+      z-index: 100;
+      animation: shake 0.5s;
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translate(-50%, -50%) rotate(0deg); }
+      25% { transform: translate(-50%, -50%) rotate(-2deg); }
+      75% { transform: translate(-50%, -50%) rotate(2deg); }
+    }
+
+    #calibration-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.95);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      color: #fff;
+    }
+
+    #calibration-overlay.hidden {
+      display: none;
+    }
+
+    #calibration-title {
+      font-size: 32px;
+      font-weight: bold;
+      margin-bottom: 20px;
+      color: #4caf50;
+    }
+
+    #calibration-instruction {
+      font-size: 24px;
+      margin-bottom: 40px;
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    #calibration-target {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: #ff5252;
+      box-shadow: 0 0 20px rgba(255, 82, 82, 0.8);
+      position: absolute;
+      animation: pulse 1s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.2); }
+    }
+
+    #calibration-counter {
+      font-size: 48px;
+      font-weight: bold;
+      color: #ffeb3b;
+      margin-top: 20px;
+    }    .calibration-progress {
+      margin-top: 30px;
+      font-size: 16px;
+      color: #aaa;
+    }
+
+    /* Test de calidad inicial */
+    #quality-test-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0, 0, 0, 0.95);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 1001;
+      color: #fff;
+    }
+
+    #quality-test-overlay.hidden {
+      display: none;
+    }
+
+    #quality-test-title {
+      font-size: 32px;
+      font-weight: bold;
+      margin-bottom: 20px;
+      color: #2196f3;
+    }
+
+    #quality-test-instruction {
+      font-size: 20px;
+      margin-bottom: 30px;
+      text-align: center;
+      line-height: 1.5;
+      color: #ccc;
+    }
+
+    #quality-test-progress {
+      width: 300px;
+      height: 8px;
+      background: #333;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+
+    #quality-test-progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, #2196f3, #4caf50);
+      width: 0%;
+      transition: width 0.3s;
+    }
+
+    #quality-test-status {
+      font-size: 16px;
+      color: #ffeb3b;
+      margin-bottom: 20px;
+    }
+
+    #quality-test-results {
+      display: none;
+      flex-direction: column;
+      gap: 15px;
+      margin-top: 20px;
+      padding: 20px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      min-width: 400px;
+    }
+
+    .test-result-item {
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      font-size: 16px;
+    }
+
+    .test-result-icon {
+      font-size: 24px;
+    }
+
+    .test-result-text {
+      flex: 1;
+    }
+
+    #quality-test-recommendation {
+      font-size: 18px;
+      font-weight: bold;
+      color: #ff9800;
+      text-align: center;
+      margin-top: 20px;
+      padding: 15px;
+      background: rgba(255, 152, 0, 0.2);
+      border-radius: 8px;
+      border: 2px solid #ff9800;
+    }
+
+    #quality-test-continue {
+      margin-top: 20px;
+      padding: 12px 30px;
+      background: #4caf50;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 16px;
+      font-weight: bold;
+      display: none;
+    }
+
+    #quality-test-continue:hover {
+      background: #45a049;
+    }
+  </style>
+</head>
+<body>  <div id="container">
+    <!-- Overlay de test de calidad inicial -->
+    <div id="quality-test-overlay">
+      <div id="quality-test-title">🔍 Test de Calidad de Tracking</div>
+      <div id="quality-test-instruction">Mantén la mirada hacia la cámara...<br>Analizando calidad del seguimiento</div>
+      <div id="quality-test-progress">
+        <div id="quality-test-progress-bar"></div>
+      </div>
+      <div id="quality-test-status">Inicializando...</div>
+      <div id="quality-test-results">
+        <div class="test-result-item">
+          <span class="test-result-icon">👁️</span>
+          <span class="test-result-text" id="eye-size-result">Tamaño del ojo: --</span>
+        </div>
+        <div class="test-result-item">
+          <span class="test-result-icon">📊</span>
+          <span class="test-result-text" id="stability-result">Estabilidad: --</span>
+        </div>
+        <div class="test-result-item">
+          <span class="test-result-icon">💡</span>
+          <span class="test-result-text" id="contrast-result">Contraste: --</span>
+        </div>
+      </div>
+      <div id="quality-test-recommendation"></div>
+      <button id="quality-test-continue">Continuar a Calibración</button>
+    </div>
+
+    <!-- Overlay de calibración -->
+    <div id="calibration-overlay">
+      <div id="calibration-title">🎯 Calibración de Mirada</div>
+      <div id="calibration-instruction">Prepárate...</div>
+      <div id="calibration-target" style="display: none;"></div>
+      <div id="calibration-counter"></div>
+      <div class="calibration-progress"></div>
+    </div>
+
+    <!-- Panel izquierdo: cámara y depuración -->
+    <div id="left-panel">
+      <video id="video" autoplay playsinline style="display:none;"></video>
+      <canvas id="canvas" width="640" height="480"></canvas>
+      <div id="status">Estado: inicializando...</div>
+      <div>Dirección detectada: <span id="direction">-</span></div>
+    </div>    <!-- Panel derecho: área de control con el cursor virtual -->
+    <div id="right-panel">
+      <div id="cursor-virtual"></div>
+      <div id="quality-indicator">
+        <div class="quality-item">
+          <span class="quality-label">Estabilidad:</span>
+          <div class="quality-bar">
+            <div id="stability-bar" class="quality-bar-fill"></div>
+          </div>
+          <span id="stability-value" class="quality-value">--</span>
+        </div>
+        <div class="quality-item">
+          <span class="quality-label">Iluminación:</span>
+          <div class="quality-bar">
+            <div id="lighting-bar" class="quality-bar-fill"></div>
+          </div>
+          <span id="lighting-value" class="quality-value">--</span>
+        </div>
+        <div class="quality-item">
+          <span class="quality-label">Giro cabeza:</span>
+          <div class="quality-bar">
+            <div id="pose-bar" class="quality-bar-fill"></div>
+          </div>
+          <span id="pose-value" class="quality-value">--</span>
+        </div>
+      </div>
+      <div id="quality-alert">
+        ⚠️ Ajusta tu posición o iluminación<br>
+        <small style="font-size: 14px; font-weight: normal;">Mantén la cabeza recta y mejora la luz</small>
+      </div>
+      <div id="help">
+        Mira a: arriba / abajo / izquierda / derecha y mantén la mirada fija <br>
+        para mover el cursor virtual.
+      </div>      <button id="recalibrate-btn" onclick="startCalibration()">🎯 Recalibrar</button>
+      <div id="zoom-controls">
+        <button id="zoom-in-btn" onclick="adjustZoom('in')">🔍+ Zoom In</button>
+        <button id="zoom-out-btn" onclick="adjustZoom('out')">🔍- Zoom Out</button>
+        <button id="zoom-reset-btn" onclick="adjustZoom('reset')">↺ Reset</button>
+        <span id="zoom-level">Zoom: 1.0x</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Librerías de MediaPipe (FaceMesh + utilidades de cámara) -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');    const statusEl = document.getElementById('status');
+    const directionEl = document.getElementById('direction');
+    const cursorEl = document.getElementById('cursor-virtual');
+    const rightPanel = document.getElementById('right-panel');
+
+    // Elementos de calibración
+    const calibrationOverlay = document.getElementById('calibration-overlay');
+    const calibrationInstruction = document.getElementById('calibration-instruction');
+    const calibrationTarget = document.getElementById('calibration-target');    const calibrationCounter = document.getElementById('calibration-counter');
+    const calibrationProgress = document.querySelector('.calibration-progress');
+
+    // Elementos de calidad
+    const stabilityBar = document.getElementById('stability-bar');
+    const stabilityValue = document.getElementById('stability-value');
+    const lightingBar = document.getElementById('lighting-bar');
+    const lightingValue = document.getElementById('lighting-value');
+    const poseBar = document.getElementById('pose-bar');    const poseValue = document.getElementById('pose-value');
+    const qualityAlert = document.getElementById('quality-alert');
+
+    // Elementos de test de calidad
+    const qualityTestOverlay = document.getElementById('quality-test-overlay');
+    const qualityTestStatus = document.getElementById('quality-test-status');
+    const qualityTestProgressBar = document.getElementById('quality-test-progress-bar');
+    const qualityTestResults = document.getElementById('quality-test-results');
+    const qualityTestRecommendation = document.getElementById('quality-test-recommendation');
+    const qualityTestContinue = document.getElementById('quality-test-continue');
+    const eyeSizeResult = document.getElementById('eye-size-result');
+    const stabilityResult = document.getElementById('stability-result');
+    const contrastResult = document.getElementById('contrast-result');
+
+    // Estado de calibración
+    let isCalibrating = false;
+    let calibrationStep = 0;
+    let calibrationData = {
+      center: [],
+      left: [],
+      right: [],
+      up: [],
+      down: []
+    };
+    let faceMeshInstance = null;
+
+    const calibrationSteps = [
+      { name: 'center', instruction: 'Mira al CENTRO de la pantalla', position: { top: '50%', left: '50%' } },
+      { name: 'left', instruction: 'Mira a la IZQUIERDA', position: { top: '50%', left: '10%' } },
+      { name: 'right', instruction: 'Mira a la DERECHA', position: { top: '50%', left: '90%' } },
+      { name: 'up', instruction: 'Mira ARRIBA', position: { top: '10%', left: '50%' } },
+      { name: 'down', instruction: 'Mira ABAJO', position: { top: '90%', left: '50%' } }
+    ];
+
+    // Umbrales calibrados (se calculan después de la calibración)
+    let thresholds = {
+      left: -0.15,
+      right: 0.15,
+      up: -0.15,
+      down: 0.15
+    };    // Variables para control de zoom
+    let videoStream = null;
+    let videoTrack = null;
+    let currentZoom = 1.0;
+    let zoomCapabilities = null;
+    const zoomLevelEl = document.getElementById('zoom-level');
+
+    // Posición inicial del cursor virtual (centro del panel derecho)
+    let cursorX = rightPanel.clientWidth / 2;
+    let cursorY = rightPanel.clientHeight / 2;// Suavizado de la mirada
+    let smoothed = { x: 0, y: 0 };
+    const alpha = 0.4; // 0..1 (más alto = más responsive, antes 0.25)
+
+    // Audio Context para sonidos
+    let audioContext = null;
+
+    // Función para reproducir sonido de confirmación
+    function playSuccessSound() {
+      if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      }
+
+      const now = audioContext.currentTime;
+      const oscillator = audioContext.createOscillator();
+      const gainNode = audioContext.createGain();
+
+      oscillator.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+
+      // Tono agradable (do y mi)
+      oscillator.frequency.setValueAtTime(523.25, now); // C5
+      oscillator.frequency.setValueAtTime(659.25, now + 0.1); // E5
+
+      // Envelope para suavizar el sonido
+      gainNode.gain.setValueAtTime(0, now);
+      gainNode.gain.linearRampToValueAtTime(0.3, now + 0.05);
+      gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+
+      oscillator.start(now);
+      oscillator.stop(now + 0.3);
+    }    // Función para reproducir sonido de inicio de paso
+    function playBeepSound() {
+      if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      }
+
+      const now = audioContext.currentTime;
+      const oscillator = audioContext.createOscillator();
+      const gainNode = audioContext.createGain();
+
+      oscillator.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+
+      oscillator.frequency.value = 440; // A4
+      oscillator.type = 'sine';
+
+      gainNode.gain.setValueAtTime(0, now);
+      gainNode.gain.linearRampToValueAtTime(0.2, now + 0.02);
+      gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+
+      oscillator.start(now);
+      oscillator.stop(now + 0.15);
+    }
+
+    // Función para reproducir sonido de finalización completa
+    function playCompletionSound() {
+      if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      }
+
+      const now = audioContext.currentTime;
+      
+      // Tres tonos ascendentes (Do, Mi, Sol)
+      const frequencies = [523.25, 659.25, 783.99]; // C5, E5, G5
+      
+      frequencies.forEach((freq, index) => {
+        const oscillator = audioContext.createOscillator();
+        const gainNode = audioContext.createGain();
+
+        oscillator.connect(gainNode);
+        gainNode.connect(audioContext.destination);
+
+        oscillator.frequency.value = freq;
+        oscillator.type = 'sine';
+
+        const startTime = now + (index * 0.15);
+        gainNode.gain.setValueAtTime(0, startTime);
+        gainNode.gain.linearRampToValueAtTime(0.3, startTime + 0.05);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + 0.25);
+
+        oscillator.start(startTime);
+        oscillator.stop(startTime + 0.25);
+      });
+    }
+
+    // Función para ajustar el zoom de la cámara
+    async function adjustZoom(action) {
+      try {
+        // Si no tenemos el track de video, intentar obtenerlo
+        if (!videoTrack && video.srcObject) {
+          videoStream = video.srcObject;
+          videoTrack = videoStream.getVideoTracks()[0];
+        }
+
+        if (!videoTrack) {
+          console.warn('No se puede acceder al track de video');
+          return;
+        }
+
+        // Obtener capacidades de zoom si no las tenemos
+        if (!zoomCapabilities) {
+          const capabilities = videoTrack.getCapabilities();
+          
+          if (!capabilities.zoom) {
+            alert('Tu cámara no soporta zoom programático');
+            return;
+          }
+          
+          zoomCapabilities = {
+            min: capabilities.zoom.min,
+            max: capabilities.zoom.max,
+            step: capabilities.zoom.step || 0.1
+          };
+        }
+
+        // Calcular nuevo nivel de zoom
+        let newZoom = currentZoom;
+        
+        if (action === 'in') {
+          newZoom = Math.min(currentZoom + 0.2, zoomCapabilities.max);
+        } else if (action === 'out') {
+          newZoom = Math.max(currentZoom - 0.2, zoomCapabilities.min);
+        } else if (action === 'reset') {
+          newZoom = 1.0;
+        }
+
+        // Aplicar el zoom
+        await videoTrack.applyConstraints({
+          advanced: [{ zoom: newZoom }]
+        });
+
+        currentZoom = newZoom;
+        zoomLevelEl.textContent = `Zoom: ${currentZoom.toFixed(1)}x`;
+        
+        console.log(`Zoom ajustado a ${currentZoom.toFixed(1)}x`);
+
+      } catch (error) {
+        console.error('Error al ajustar zoom:', error);
+        alert('No se pudo ajustar el zoom. Verifica que tu cámara soporte esta función.');
+      }
+    }
+
+    // Calcular pose de la cabeza (rotación 3D)
+    function calculateHeadPose(landmarks) {
+      const nose = landmarks[1];
+      const chin = landmarks[152];
+      const forehead = landmarks[10];
+      const leftEye = landmarks[33];
+      const rightEye = landmarks[263];
+
+      // Calcular inclinación lateral (roll)
+      const eyeVector = {
+        x: rightEye.x - leftEye.x,
+        y: rightEye.y - leftEye.y
+      };
+      const roll = Math.atan2(eyeVector.y, eyeVector.x) * (180 / Math.PI);
+
+      // Calcular rotación vertical (pitch)
+      const faceVector = {
+        y: chin.y - forehead.y,
+        z: chin.z - forehead.z
+      };
+      const pitch = Math.atan2(faceVector.z, faceVector.y) * (180 / Math.PI);
+
+      // Calcular rotación horizontal (yaw)
+      const noseToCenter = nose.x - 0.5;
+      const yaw = noseToCenter * 90;
+
+      const totalRotation = Math.abs(roll) + Math.abs(pitch) + Math.abs(yaw);
+      const poseQuality = Math.max(0, Math.min(100, 100 - totalRotation));
+
+      return {
+        roll,
+        pitch,
+        yaw,
+        quality: poseQuality
+      };
+    }
+
+    // ========== FUNCIONES DE EVALUACIÓN DE CALIDAD ==========
+    
+    // Calcular estabilidad (variación entre frames)
+    function calculateStability(landmarks) {
+      if (!previousLandmarks) {
+        previousLandmarks = landmarks;
+        return 100;
+      }
+
+      let totalDiff = 0;
+      let count = 0;
+
+      // Comparar landmarks clave (ojos y nariz)
+      const keyIndices = [33, 133, 362, 263, 1, 4];
+      
+      keyIndices.forEach(i => {
+        const dx = landmarks[i].x - previousLandmarks[i].x;
+        const dy = landmarks[i].y - previousLandmarks[i].y;
+        const dz = landmarks[i].z - previousLandmarks[i].z;
+        totalDiff += Math.sqrt(dx*dx + dy*dy + dz*dz);
+        count++;
+      });
+
+      previousLandmarks = JSON.parse(JSON.stringify(landmarks));
+
+      const avgDiff = totalDiff / count;
+      const stability = Math.max(0, Math.min(100, 100 - (avgDiff * 10000)));
+      
+      return stability;
+    }
+
+    // Calcular calidad de iluminación
+    function calculateLighting(landmarks) {
+      const rightEyeZ = [landmarks[33], landmarks[133]];
+      const avgZ = rightEyeZ.reduce((acc, lm) => acc + Math.abs(lm.z), 0) / rightEyeZ.length;
+      
+      const lighting = Math.max(0, Math.min(100, 100 - (avgZ * 200)));
+      
+      return lighting;
+    }
+
+    // Calcular compensación de giro de cabeza (head pose)
+    function calculateHeadPose(landmarks) {
+      const nose = landmarks[1];
+      const chin = landmarks[152];
+      const forehead = landmarks[10];
+      const leftEye = landmarks[33];
+      const rightEye = landmarks[263];
+
+      // Calcular inclinación lateral (roll)
+      const eyeVector = {
+        x: rightEye.x - leftEye.x,
+        y: rightEye.y - leftEye.y
+      };
+      const roll = Math.atan2(eyeVector.y, eyeVector.x) * (180 / Math.PI);
+
+      // Calcular rotación vertical (pitch)
+      const faceVector = {
+        y: chin.y - forehead.y,
+        z: chin.z - forehead.z
+      };
+      const pitch = Math.atan2(faceVector.z, faceVector.y) * (180 / Math.PI);
+
+      // Calcular rotación horizontal (yaw)
+      const noseToCenter = nose.x - 0.5;
+      const yaw = noseToCenter * 90;
+
+      const totalRotation = Math.abs(roll) + Math.abs(pitch) + Math.abs(yaw);
+      const poseQuality = Math.max(0, Math.min(100, 100 - totalRotation));
+
+      return {
+        roll,
+        pitch,
+        yaw,
+        quality: poseQuality
+      };
+    }
+
+    // Compensar la mirada según el giro de cabeza
+    function compensateHeadPose(gaze, pose) {
+      let compensatedX = gaze.x;
+      let compensatedY = gaze.y;
+
+      // Compensar yaw (rotación horizontal)
+      compensatedX = gaze.x - (pose.yaw / 90) * 0.3;
+
+      // Compensar pitch (rotación vertical)
+      compensatedY = gaze.y - (pose.pitch / 45) * 0.2;
+
+      // Compensar roll (inclinación lateral)
+      const rollFactor = Math.cos(pose.roll * Math.PI / 180);
+      compensatedX *= rollFactor;
+      compensatedY *= rollFactor;
+
+      return { x: compensatedX, y: compensatedY };
+    }
+
+    // Actualizar indicadores de calidad en UI
+    function updateQualityIndicators(stability, lighting, poseQuality) {
+      qualityHistory.stability.push(stability);
+      qualityHistory.lighting.push(lighting);
+      qualityHistory.pose.push(poseQuality);
+
+      if (qualityHistory.stability.length > QUALITY_HISTORY_SIZE) {
+        qualityHistory.stability.shift();
+        qualityHistory.lighting.shift();
+        qualityHistory.pose.shift();
+      }
+
+      const avgStability = qualityHistory.stability.reduce((a, b) => a + b, 0) / qualityHistory.stability.length;
+      const avgLighting = qualityHistory.lighting.reduce((a, b) => a + b, 0) / qualityHistory.lighting.length;
+      const avgPose = qualityHistory.pose.reduce((a, b) => a + b, 0) / qualityHistory.pose.length;
+
+      updateQualityBar(stabilityBar, stabilityValue, avgStability, 'Estable');
+      updateQualityBar(lightingBar, lightingValue, avgLighting, 'Buena');
+      updateQualityBar(poseBar, poseValue, avgPose, 'Frontal');
+
+      const overallQuality = (avgStability + avgLighting + avgPose) / 3;
+      if (overallQuality < 60 && !showingAlert && !isCalibrating) {
+        showQualityAlert();
+      } else if (overallQuality >= 70 && showingAlert) {
+        hideQualityAlert();
+      }
+    }
+
+    function updateQualityBar(barElement, valueElement, quality, goodText) {
+      const percentage = Math.round(quality);
+      barElement.style.width = percentage + '%';
+      
+      let colorClass = 'quality-good';
+      let bgColor = '#4caf50';
+      
+      if (quality < 50) {
+        colorClass = 'quality-bad';
+        bgColor = '#f44336';
+      } else if (quality < 75) {
+        colorClass = 'quality-warning';
+        bgColor = '#ff9800';
+      }
+      
+      barElement.style.backgroundColor = bgColor;
+      valueElement.className = 'quality-value ' + colorClass;
+      valueElement.textContent = quality >= 75 ? goodText : percentage + '%';
+    }
+
+    function showQualityAlert() {
+      showingAlert = true;
+      qualityAlert.style.display = 'block';
+      
+      setTimeout(() => {
+        if (showingAlert) {
+          hideQualityAlert();
+        }
+      }, 3000);
+    }
+
+    function hideQualityAlert() {
+      showingAlert = false;
+      qualityAlert.style.display = 'none';
+    }
+
+    // ========== FIN FUNCIONES DE CALIDAD ==========
+
+    // ========== FUNCIONES DE TEST DE CALIDAD INICIAL ==========
+
+    // Medir tamaño del ojo en píxeles
+    function measureEyeSize(landmarks) {
+      // Calcular área del ojo derecho usando landmarks
+      const rightEyePoints = RIGHT_EYE_INDICES.map(i => landmarks[i]);
+      
+      // Ancho y alto del ojo en coordenadas normalizadas
+      const minX = Math.min(...rightEyePoints.map(p => p.x));
+      const maxX = Math.max(...rightEyePoints.map(p => p.x));
+      const minY = Math.min(...rightEyePoints.map(p => p.y));
+      const maxY = Math.max(...rightEyePoints.map(p => p.y));
+      
+      const widthNorm = maxX - minX;
+      const heightNorm = maxY - minY;
+      
+      // Convertir a píxeles (asumiendo canvas de 640x480)
+      const widthPx = widthNorm * 640;
+      const heightPx = heightNorm * 480;
+      
+      // Área aproximada
+      const areaPx = widthPx * heightPx;
+      
+      return {
+        width: widthPx,
+        height: heightPx,
+        area: areaPx
+      };
+    }
+
+    // Medir estabilidad del iris
+    function measureIrisStability(irisHistory) {
+      if (irisHistory.length < 2) return 100;
+      
+      let totalMovement = 0;
+      for (let i = 1; i < irisHistory.length; i++) {
+        const prev = irisHistory[i - 1];
+        const curr = irisHistory[i];
+        
+        const dx = curr.x - prev.x;
+        const dy = curr.y - prev.y;
+        const movement = Math.sqrt(dx * dx + dy * dy);
+        totalMovement += movement;
+      }
+      
+      const avgMovement = totalMovement / (irisHistory.length - 1);
+      
+      // Convertir a score 0-100 (menos movimiento = más estable)
+      const stability = Math.max(0, Math.min(100, 100 - (avgMovement * 5000)));
+      
+      return stability;
+    }
+
+    // Medir contraste del iris (basado en detección de landmarks)
+    function measureIrisContrast(landmarks) {
+      // Usar la precisión de detección del iris como proxy del contraste
+      // Valores Z más cercanos a 0 indican mejor detección
+      const irisPoints = RIGHT_IRIS_INDICES.map(i => landmarks[i]);
+      const avgZ = irisPoints.reduce((acc, p) => acc + Math.abs(p.z), 0) / irisPoints.length;
+      
+      // Convertir a score 0-100
+      const contrast = Math.max(0, Math.min(100, 100 - (avgZ * 300)));
+      
+      return contrast;
+    }
+
+    // Iniciar test de calidad
+    function startQualityTest() {
+      isRunningQualityTest = true;
+      qualityTestFrames = [];
+      qualityTestData = {
+        eyeSizes: [],
+        irisStability: [],
+        contrasts: []
+      };
+      
+      qualityTestOverlay.classList.remove('hidden');
+      qualityTestStatus.textContent = 'Recopilando datos... 0%';
+      qualityTestProgressBar.style.width = '0%';
+      qualityTestResults.style.display = 'none';
+      qualityTestRecommendation.style.display = 'none';
+      qualityTestContinue.style.display = 'none';
+    }
+
+    // Procesar frame del test de calidad
+    function processQualityTestFrame(landmarks) {
+      if (!isRunningQualityTest) return;
+      
+      // Recopilar datos
+      const eyeSize = measureEyeSize(landmarks);
+      const irisCenter = getCenter(RIGHT_IRIS_INDICES, landmarks);
+      const contrast = measureIrisContrast(landmarks);
+      
+      qualityTestData.eyeSizes.push(eyeSize);
+      qualityTestData.irisStability.push(irisCenter);
+      qualityTestData.contrasts.push(contrast);
+      
+      qualityTestFrames.push(landmarks);
+      
+      // Actualizar progreso
+      const progress = (qualityTestFrames.length / QUALITY_TEST_FRAMES_NEEDED) * 100;
+      qualityTestProgressBar.style.width = progress + '%';
+      qualityTestStatus.textContent = `Recopilando datos... ${Math.round(progress)}%`;
+      
+      // Si tenemos suficientes frames, analizar
+      if (qualityTestFrames.length >= QUALITY_TEST_FRAMES_NEEDED) {
+        finishQualityTest();
+      }
+    }
+
+    // Finalizar test de calidad y mostrar resultados
+    function finishQualityTest() {
+      isRunningQualityTest = false;
+      qualityTestStatus.textContent = '✓ Análisis completado';
+      
+      // Calcular promedios
+      const avgEyeArea = qualityTestData.eyeSizes.reduce((acc, e) => acc + e.area, 0) / qualityTestData.eyeSizes.length;
+      const stability = measureIrisStability(qualityTestData.irisStability);
+      const avgContrast = qualityTestData.contrasts.reduce((acc, c) => acc + c, 0) / qualityTestData.contrasts.length;
+      
+      // Mostrar resultados
+      qualityTestResults.style.display = 'flex';
+      
+      // Evaluar tamaño del ojo
+      let eyeSizeStatus = '';
+      let eyeSizeIcon = '';
+      if (avgEyeArea < 800) {
+        eyeSizeStatus = 'Muy pequeño (acércate más)';
+        eyeSizeIcon = '⚠️';
+      } else if (avgEyeArea < 1500) {
+        eyeSizeStatus = 'Pequeño (acércate un poco)';
+        eyeSizeIcon = '⚠️';
+      } else if (avgEyeArea > 3500) {
+        eyeSizeStatus = 'Muy grande (aléjate)';
+        eyeSizeIcon = '⚠️';
+      } else if (avgEyeArea > 2800) {
+        eyeSizeStatus = 'Grande (aléjate un poco)';
+        eyeSizeIcon = '⚠️';
+      } else {
+        eyeSizeStatus = 'Óptimo ✓';
+        eyeSizeIcon = '✅';
+      }
+      
+      eyeSizeResult.innerHTML = `<strong>Tamaño del ojo:</strong> ${eyeSizeStatus} ${eyeSizeIcon}`;
+      
+      // Evaluar estabilidad
+      let stabilityStatus = '';
+      if (stability < 50) {
+        stabilityStatus = 'Baja (mantén la cabeza quieta) ⚠️';
+      } else if (stability < 75) {
+        stabilityStatus = 'Aceptable ⚡';
+      } else {
+        stabilityStatus = 'Excelente ✅';
+      }
+      
+      stabilityResult.innerHTML = `<strong>Estabilidad:</strong> ${stabilityStatus}`;
+      
+      // Evaluar contraste
+      let contrastStatus = '';
+      if (avgContrast < 50) {
+        contrastStatus = 'Bajo (mejora iluminación) ⚠️';
+      } else if (avgContrast < 75) {
+        contrastStatus = 'Aceptable ⚡';
+      } else {
+        contrastStatus = 'Excelente ✅';
+      }
+      
+      contrastResult.innerHTML = `<strong>Contraste:</strong> ${contrastStatus}`;
+      
+      // Generar recomendación
+      let recommendation = '';
+      let recommendationColor = '#4caf50';
+      
+      if (avgEyeArea < 1000) {
+        recommendation = '📏 <strong>Acércate más a la cámara</strong><br>para obtener mejor precisión';
+        recommendationColor = '#ff9800';
+      } else if (avgEyeArea > 3200) {
+        recommendation = '📏 <strong>Aléjate un poco de la cámara</strong><br>para mejorar el enfoque';
+        recommendationColor = '#ff9800';
+      } else if (avgContrast < 60) {
+        recommendation = '💡 <strong>Mejora la iluminación</strong><br>Enciende más luces o acércate a una ventana';
+        recommendationColor = '#ff9800';
+      } else if (stability < 60) {
+        recommendation = '🧘 <strong>Mantén la cabeza más quieta</strong><br>para mejorar la estabilidad del tracking';
+        recommendationColor = '#ff9800';
+      } else {
+        recommendation = '✅ <strong>¡Condiciones óptimas!</strong><br>Puedes continuar con la calibración';
+        recommendationColor = '#4caf50';
+      }
+      
+      qualityTestRecommendation.innerHTML = recommendation;
+      qualityTestRecommendation.style.borderColor = recommendationColor;
+      qualityTestRecommendation.style.backgroundColor = recommendationColor + '33';
+      qualityTestRecommendation.style.display = 'block';
+      
+      // Mostrar botón continuar
+      qualityTestContinue.style.display = 'block';
+      
+      // Reproducir sonido de completado
+      playCompletionSound();
+    }
+
+    // Evento para continuar después del test
+    qualityTestContinue.addEventListener('click', () => {
+      qualityTestOverlay.classList.add('hidden');
+      // Esperar un momento antes de iniciar calibración
+      setTimeout(() => {
+        startCalibration();
+      }, 500);
+    });
+
+    // ========== FIN FUNCIONES DE TEST DE CALIDAD INICIAL ==========
+
+    // Historial para mirada fija
+    const dirHistory = [];
+    const HISTORY_SIZE = 8; // reducido de 12
+    const FIXED_PERCENT = 0.7; // reducido de 0.8 (70%)
+
+    // Sistema de evaluación de calidad
+    let previousLandmarks = null;
+    let qualityHistory = {
+      stability: [],
+      lighting: [],
+      pose: []
+    };    const QUALITY_HISTORY_SIZE = 10;
+    let qualityCheckInterval = null;
+    let showingAlert = false;
+
+    // Estado del test de calidad inicial
+    let isRunningQualityTest = false;
+    let qualityTestFrames = [];
+    const QUALITY_TEST_FRAMES_NEEDED = 10;
+    let qualityTestData = {
+      eyeSizes: [],
+      irisStability: [],
+      contrasts: []
+    };
+
+    // Índices de landmarks para ojo e iris (MediaPipe FaceMesh con refineLandmarks=true)
+    // Estos índices son aproximados y funcionan bien para prototipos.
+    const RIGHT_EYE_INDICES = [33, 133, 159, 145];  // contorno ojo derecho
+    const RIGHT_IRIS_INDICES = [474, 475, 476, 477]; // iris derecho
+    const LEFT_EYE_INDICES = [362, 263, 386, 374];  // contorno ojo izquierdo
+    const LEFT_IRIS_INDICES = [469, 470, 471, 472]; // iris izquierdo
+
+    // Utilidad: media de puntos
+    function getCenter(indices, landmarks) {
+      let x = 0, y = 0;
+      indices.forEach(i => {
+        x += landmarks[i].x;
+        y += landmarks[i].y;
+      });
+      const n = indices.length;
+      return { x: x / n, y: y / n };
+    }    // Cálculo de la dirección de la mirada
+    function computeGaze(landmarks) {
+      // Calcular para ojo derecho
+      const rightEyeCenter = getCenter(RIGHT_EYE_INDICES, landmarks);
+      const rightIrisCenter = getCenter(RIGHT_IRIS_INDICES, landmarks);
+      
+      // Calcular para ojo izquierdo
+      const leftEyeCenter = getCenter(LEFT_EYE_INDICES, landmarks);
+      const leftIrisCenter = getCenter(LEFT_IRIS_INDICES, landmarks);
+
+      // Vector desde el centro del ojo al centro del iris (ambos ojos)
+      const rightVx = rightIrisCenter.x - rightEyeCenter.x;
+      const rightVy = rightIrisCenter.y - rightEyeCenter.y;
+      const leftVx = leftIrisCenter.x - leftEyeCenter.x;
+      const leftVy = leftIrisCenter.y - leftEyeCenter.y;
+
+      // Normalización
+      const rightEyeWidth = Math.abs(landmarks[33].x - landmarks[133].x) || 0.001;
+      const leftEyeWidth = Math.abs(landmarks[362].x - landmarks[263].x) || 0.001;
+      
+      // Altura del ojo para normalización vertical más precisa
+      const rightEyeHeight = Math.abs(landmarks[159].y - landmarks[145].y) || 0.001;
+      const leftEyeHeight = Math.abs(landmarks[386].y - landmarks[374].y) || 0.001;
+
+      // Calcular gaze para cada ojo
+      const rightGazeX = rightVx / rightEyeWidth;
+      const rightGazeY = rightVy / rightEyeHeight; // usar altura del ojo
+      const leftGazeX = leftVx / leftEyeWidth;
+      const leftGazeY = leftVy / leftEyeHeight; // usar altura del ojo
+
+      // Promediar ambos ojos
+      let gazeX = (rightGazeX + leftGazeX) / 2;
+      let gazeY = (rightGazeY + leftGazeY) / 2;
+      
+      // Amplificar movimiento vertical (ajuste de sensibilidad)
+      gazeY = gazeY * 1.5; // multiplicador para hacer más sensible el eje Y
+
+      // **NUEVO: Aplicar compensación de giro de cabeza**
+      const headPose = calculateHeadPose(landmarks);
+      const compensatedGaze = compensateHeadPose({ x: gazeX, y: gazeY }, headPose);
+      gazeX = compensatedGaze.x;
+      gazeY = compensatedGaze.y;
+
+      // Suavizado exponencial
+      smoothed.x = alpha * gazeX + (1 - alpha) * smoothed.x;
+      smoothed.y = alpha * gazeY + (1 - alpha) * smoothed.y;
+
+      return { x: smoothed.x, y: smoothed.y, pose: headPose };
+    }// Clasificar dirección a partir de gazeX, gazeY
+    function classifyDirection(gx, gy) {
+      let dir = 'CENTER';
+
+      // Usar umbrales calibrados
+      const horizontalStrength = Math.abs(gx);
+      const verticalStrength = Math.abs(gy);
+
+      if (horizontalStrength > Math.abs(thresholds.left) || verticalStrength > Math.abs(thresholds.up)) {
+        if (horizontalStrength > verticalStrength) {
+          // Más desplazamiento horizontal
+          if (gx < thresholds.left) dir = 'LEFT';
+          else if (gx > thresholds.right) dir = 'RIGHT';
+        } else {
+          // Más desplazamiento vertical
+          if (gy < thresholds.up) dir = 'UP';
+          else if (gy > thresholds.down) dir = 'DOWN';
+        }
+      }
+
+      return dir;
+    }
+
+    // Detectar si una dirección se mantiene fija
+    function getFixedDirection(newDir) {
+      dirHistory.push(newDir);
+      if (dirHistory.length > HISTORY_SIZE) dirHistory.shift();
+
+      const counts = dirHistory.reduce((acc, d) => {
+        acc[d] = (acc[d] || 0) + 1;
+        return acc;
+      }, {});
+
+      let bestDir = null;
+      let maxCount = 0;
+
+      Object.entries(counts).forEach(([dir, count]) => {
+        if (count > maxCount) {
+          maxCount = count;
+          bestDir = dir;
+        }
+      });
+
+      if (!bestDir) return null;
+
+      const ratio = maxCount / dirHistory.length;
+      if (ratio >= FIXED_PERCENT && bestDir !== 'CENTER') {
+        return bestDir;
+      }
+
+      return null;
+    }
+
+    // Mover cursor virtual según dirección
+    function applyDirection(dir) {
+      const step = 40; // píxeles por “mirada fija”
+
+      switch (dir) {
+        case 'UP':
+          cursorY = Math.max(10, cursorY - step);
+          break;
+        case 'DOWN':
+          cursorY = Math.min(rightPanel.clientHeight - 10, cursorY + step);
+          break;
+        case 'LEFT':
+          cursorX = Math.max(10, cursorX - step);
+          break;
+        case 'RIGHT':
+          cursorX = Math.min(rightPanel.clientWidth - 10, cursorX + step);
+          break;
+      }
+
+      cursorEl.style.left = cursorX + 'px';
+      cursorEl.style.top = cursorY + 'px';
+    }
+
+    // Actualizar texto de dirección en pantalla
+    function renderDirectionText(dir) {
+      directionEl.textContent = dir;
+      if (dir === 'CENTER') {
+        directionEl.style.color = '#0af';
+      } else {
+        directionEl.style.color = '#0f0';
+      }
+    }    // Callback principal de MediaPipe FaceMesh
+    function onResults(results) {
+      ctx.save();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Dibujar el frame de la cámara
+      ctx.drawImage(results.image, 0, 0, canvas.width, canvas.height);      if (results.multiFaceLandmarks && results.multiFaceLandmarks.length > 0) {
+        const landmarks = results.multiFaceLandmarks[0];
+
+        // **NUEVO: Procesar frame para test de calidad inicial**
+        if (isRunningQualityTest) {
+          processQualityTestFrame(landmarks);
+          // No continuar con el resto del procesamiento durante el test
+          ctx.restore();
+          return;
+        }
+
+        // Dibujar landmarks del ojo derecho
+        RIGHT_EYE_INDICES.forEach(i => {
+          const lm = landmarks[i];
+          ctx.fillStyle = '#ffeb3b';
+          ctx.fillRect(lm.x * canvas.width - 2, lm.y * canvas.height - 2, 4, 4);
+        });
+
+        // Dibujar iris derecho
+        RIGHT_IRIS_INDICES.forEach(i => {
+          const lm = landmarks[i];
+          ctx.fillStyle = '#ff5722';
+          ctx.fillRect(lm.x * canvas.width - 3, lm.y * canvas.height - 3, 6, 6);
+        });
+
+        // Dibujar landmarks del ojo izquierdo
+        LEFT_EYE_INDICES.forEach(i => {
+          const lm = landmarks[i];
+          ctx.fillStyle = '#ffeb3b';
+          ctx.fillRect(lm.x * canvas.width - 2, lm.y * canvas.height - 2, 4, 4);
+        });
+
+        // Dibujar iris izquierdo
+        LEFT_IRIS_INDICES.forEach(i => {
+          const lm = landmarks[i];
+          ctx.fillStyle = '#ff5722';
+          ctx.fillRect(lm.x * canvas.width - 3, lm.y * canvas.height - 3, 6, 6);
+        });        // Cálculo de mirada
+        const gaze = computeGaze(landmarks);
+        
+        // **NUEVO: Evaluar calidad de la señal**
+        const stability = calculateStability(landmarks);
+        const lighting = calculateLighting(landmarks);
+        const poseQuality = gaze.pose ? gaze.pose.quality : 100;
+        
+        // Actualizar indicadores de calidad en tiempo real
+        updateQualityIndicators(stability, lighting, poseQuality);
+        
+        // Si estamos calibrando, capturar datos
+        if (isCalibrating && calibrationStep < calibrationSteps.length) {
+          const currentStep = calibrationSteps[calibrationStep];
+          calibrationData[currentStep.name].push({ x: gaze.x, y: gaze.y });
+        }
+          // Mostrar valores de depuración
+        ctx.fillStyle = '#0f0';
+        ctx.font = '14px monospace';
+        ctx.fillText(`gazeX: ${gaze.x.toFixed(3)}`, 10, 30);
+        ctx.fillText(`gazeY: ${gaze.y.toFixed(3)}`, 10, 50);
+        if (gaze.pose) {
+          ctx.fillText(`Pose: Y:${gaze.pose.yaw.toFixed(1)}° P:${gaze.pose.pitch.toFixed(1)}°`, 10, 70);
+        }
+        ctx.fillText(`Thresholds:`, 10, 100);
+        ctx.fillText(`  L:${thresholds.left.toFixed(2)} R:${thresholds.right.toFixed(2)}`, 10, 120);
+        ctx.fillText(`  U:${thresholds.up.toFixed(2)} D:${thresholds.down.toFixed(2)}`, 10, 140);
+        
+        const dir = classifyDirection(gaze.x, gaze.y);
+        renderDirectionText(dir);
+
+        // Solo mover el cursor si no estamos calibrando
+        if (!isCalibrating) {
+          const fixedDir = getFixedDirection(dir);
+          if (fixedDir) {
+            applyDirection(fixedDir);
+          }
+        }
+      } else {
+        renderDirectionText('-');
+      }
+
+      ctx.restore();
+    }    // Inicialización de FaceMesh y cámara
+    async function init() {
+      statusEl.textContent = 'Estado: solicitando acceso a la cámara...';      try {
+        // Configurar FaceMesh
+        const faceMesh = new window.FaceMesh({
+          locateFile: (file) => {
+            // MediaPipe resolverá internamente el archivo
+            return `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`;
+          }
+        });
+
+        faceMesh.setOptions({
+          maxNumFaces: 1,
+          refineLandmarks: true, // necesario para iris
+          minDetectionConfidence: 0.5,
+          minTrackingConfidence: 0.5
+        });        faceMesh.onResults(onResults);
+
+        faceMeshInstance = faceMesh;
+
+        // Configurar la cámara usando utilidades de MediaPipe
+        const camera = new Camera(video, {
+          onFrame: async () => {
+            await faceMesh.send({ image: video });
+          },
+          width: 640,
+          height: 480        });        camera.start();
+        statusEl.textContent = 'Estado: cámara activa y modelo cargado.';
+
+        // Capturar el stream de video para control de zoom
+        setTimeout(() => {
+          if (video.srcObject) {
+            videoStream = video.srcObject;
+            videoTrack = videoStream.getVideoTracks()[0];
+            
+            // Verificar si la cámara soporta zoom
+            if (videoTrack) {
+              const capabilities = videoTrack.getCapabilities();
+              if (capabilities.zoom) {
+                console.log('Zoom disponible:', capabilities.zoom);
+              } else {
+                console.log('La cámara no soporta zoom programático');
+              }
+            }
+          }
+        }, 500);
+
+        // Inicializar posición del cursor
+        cursorX = rightPanel.clientWidth / 2;
+        cursorY = rightPanel.clientHeight / 2;
+        cursorEl.style.left = cursorX + 'px';
+        cursorEl.style.top = cursorY + 'px';
+
+        // **NUEVO: Iniciar test de calidad en lugar de calibración directa**
+        setTimeout(() => {
+          startQualityTest();
+        }, 1000);
+
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = 'Error inicializando: ' + err.message;
+      }
+    }
+
+    // Función para iniciar la calibración
+    function startCalibration() {
+      isCalibrating = true;
+      calibrationStep = 0;
+      calibrationData = {
+        center: [],
+        left: [],
+        right: [],
+        up: [],
+        down: []
+      };
+      
+      calibrationOverlay.classList.remove('hidden');
+      calibrationInstruction.textContent = '¡Comenzaremos la calibración en 3 segundos!';
+      calibrationProgress.textContent = 'Mantén la mirada fija en cada punto rojo durante 3 segundos';
+      
+      setTimeout(() => {
+        runCalibrationStep();
+      }, 3000);
+    }    // Ejecutar un paso de calibración
+    function runCalibrationStep() {
+      if (calibrationStep >= calibrationSteps.length) {
+        finishCalibration();
+        return;
+      }
+
+      const step = calibrationSteps[calibrationStep];
+      calibrationData[step.name] = [];
+      
+      calibrationInstruction.textContent = step.instruction;
+      calibrationProgress.textContent = `Paso ${calibrationStep + 1} de ${calibrationSteps.length}`;
+      
+      // Posicionar el objetivo
+      calibrationTarget.style.top = step.position.top;
+      calibrationTarget.style.left = step.position.left;
+      calibrationTarget.style.display = 'block';
+      
+      // Sonido de inicio de paso
+      playBeepSound();
+      
+      // Cuenta regresiva
+      let countdown = 3;
+      calibrationCounter.textContent = countdown;
+      
+      const countdownInterval = setInterval(() => {
+        countdown--;
+        if (countdown > 0) {
+          calibrationCounter.textContent = countdown;
+        } else {
+          clearInterval(countdownInterval);
+          calibrationCounter.textContent = '✓';
+          
+          // Reproducir sonido de éxito
+          playSuccessSound();
+          
+          // Pasar al siguiente paso después de una breve pausa
+          setTimeout(() => {
+            calibrationStep++;
+            runCalibrationStep();
+          }, 500);
+        }
+      }, 1000);
+    }    // Finalizar calibración y calcular umbrales
+    function finishCalibration() {
+      isCalibrating = false;
+      calibrationTarget.style.display = 'none';
+      calibrationCounter.textContent = '';
+      calibrationInstruction.textContent = '¡Calibración completada!';
+      calibrationProgress.textContent = 'Calculando umbrales personalizados...';
+
+      // Reproducir sonido de finalización
+      playCompletionSound();
+
+      // Calcular promedios para cada dirección
+      const avgCenter = average(calibrationData.center);
+      const avgLeft = average(calibrationData.left);
+      const avgRight = average(calibrationData.right);
+      const avgUp = average(calibrationData.up);
+      const avgDown = average(calibrationData.down);
+
+      // Calcular umbrales como punto medio entre centro y cada dirección
+      thresholds.left = (avgCenter.x + avgLeft.x) / 2;
+      thresholds.right = (avgCenter.x + avgRight.x) / 2;
+      thresholds.up = (avgCenter.y + avgUp.y) / 2;
+      thresholds.down = (avgCenter.y + avgDown.y) / 2;
+
+      console.log('Umbrales calibrados:', thresholds);
+      console.log('Datos de calibración:', {
+        center: avgCenter,
+        left: avgLeft,
+        right: avgRight,
+        up: avgUp,
+        down: avgDown
+      });
+
+      // Mostrar mensaje de éxito y ocultar overlay
+      calibrationProgress.textContent = '¡Listo! Usa tu mirada para controlar el cursor';
+      
+      setTimeout(() => {
+        calibrationOverlay.classList.add('hidden');
+      }, 2000);
+    }
+
+    // Calcular promedio de un array de puntos {x, y}
+    function average(points) {
+      if (points.length === 0) return { x: 0, y: 0 };
+      
+      const sum = points.reduce((acc, p) => {
+        acc.x += p.x;
+        acc.y += p.y;
+        return acc;
+      }, { x: 0, y: 0 });
+      
+      return {
+        x: sum.x / points.length,
+        y: sum.y / points.length
+      };
+    }
+
+    window.addEventListener('load', init);
+
+    // Ajustar posición del cursor si cambia el tamaño de la ventana
+    window.addEventListener('resize', () => {
+      cursorX = rightPanel.clientWidth / 2;
+      cursorY = rightPanel.clientHeight / 2;
+      cursorEl.style.left = cursorX + 'px';
+      cursorEl.style.top = cursorY + 'px';
+    });
+  </script>
+</body>
+</html>
